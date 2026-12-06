@@ -1,14 +1,26 @@
 import React, { useState } from 'react';
 import { Diamond, Star, Gift } from 'lucide-react';
 import { getApiUrl } from '../utils/api';
+import { validateEmail } from '../utils/validation';
+import { trackEvent } from '../utils/analytics';
 
 export function MemberVault() {
   const [email, setEmail] = useState('');
+  const [websiteTrap, setWebsiteTrap] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    setErrorMsg('');
+    if (websiteTrap) return;
+
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.valid) {
+      setStatus('error');
+      setErrorMsg(emailCheck.error || 'Please enter a valid email address.');
+      return;
+    }
 
     setStatus('loading');
     try {
@@ -17,17 +29,21 @@ export function MemberVault() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, website: websiteTrap }),
       });
 
       if (res.ok) {
+        trackEvent('newsletter_subscribe', 'member_vault');
         setStatus('success');
         setEmail('');
       } else {
+        const data = await res.json().catch(() => ({}));
         setStatus('error');
+        setErrorMsg(data.error || 'Subscription failed. Please try again.');
       }
-    } catch (error) {
+    } catch {
       setStatus('error');
+      setErrorMsg('Connection error. Please try again.');
     }
   };
 
@@ -38,7 +54,7 @@ export function MemberVault() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="text-center mb-16">
           <h2 className="text-3xl md:text-4xl font-serif text-[#1a1a1a] uppercase tracking-widest mb-4">
-            The Chef's Table
+            The Chef&apos;s Table
           </h2>
           <p className="text-gray-600 max-w-2xl mx-auto font-light">
             Unlock a world of unparalleled culinary experiences, personalized recommendations, and exclusive access.
@@ -54,7 +70,7 @@ export function MemberVault() {
             <div key={i} className="p-8 rounded-2xl bg-white border border-black/5 shadow-sm hover:shadow-md transition-all duration-300">
               <benefit.icon className="w-8 h-8 text-[#d35400] mb-6" />
               <h3 className="text-xl text-[#1a1a1a] font-serif mb-3">{benefit.title}</h3>
-              <p className="text-gray-500 text-sm leading-relaxed">{benefit.desc}</p>
+              <p className="text-gray-600 text-sm leading-relaxed">{benefit.desc}</p>
             </div>
           ))}
         </div>
@@ -64,17 +80,28 @@ export function MemberVault() {
           <h3 className="text-2xl text-[#1a1a1a] font-serif uppercase tracking-widest mb-4">
             Join the Inner Circle
           </h3>
-          <p className="text-gray-500 mb-8 text-sm">
+          <p className="text-gray-600 mb-8 text-sm">
             Subscribe to our newsletter for curated insights and invitations to private tasting events.
           </p>
           <form className="flex flex-col sm:flex-row gap-4" onSubmit={handleSubscribe}>
+            <input
+              type="text"
+              name="website"
+              value={websiteTrap}
+              onChange={(e) => setWebsiteTrap(e.target.value)}
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="hidden"
+            />
             <input 
               type="email" 
+              aria-label="Email address for Inner Circle newsletter"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Enter your email address" 
               required
-              className="flex-1 bg-gray-50 border border-gray-200 rounded-none px-6 py-4 text-[#1a1a1a] placeholder-gray-400 focus:outline-none focus:border-[#d35400] transition-colors"
+              className="flex-1 bg-gray-50 border border-gray-300 rounded-none px-6 py-4 text-[#1a1a1a] placeholder-gray-500 focus:outline-none focus:border-[#d35400] transition-colors"
             />
             <button 
               type="submit"
@@ -85,13 +112,14 @@ export function MemberVault() {
             </button>
           </form>
           {status === 'success' && (
-            <p className="text-[#d35400] mt-4 text-sm font-medium">Welcome to the Inner Circle.</p>
+            <p className="text-[#b34700] mt-4 text-sm font-medium">Welcome to the Inner Circle.</p>
           )}
           {status === 'error' && (
-            <p className="text-red-500 mt-4 text-sm">An error occurred. Please try again.</p>
+            <p className="text-red-600 mt-4 text-sm">{errorMsg || 'An error occurred. Please try again.'}</p>
           )}
         </div>
       </div>
     </section>
   );
 }
+

@@ -3,6 +3,7 @@ import { Product } from '../constants/products';
 import { ShoppingCart, Star } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Currency, formatPrice } from '../utils/currency';
+import { optimizeImageUrl } from '../utils/image';
 
 interface Props {
   product: Product;
@@ -26,30 +27,35 @@ export const ProductCard: React.FC<Props> = ({ product, onAddToCart, onViewDetai
       variants={variants}
       whileHover={{ y: -8 }}
       onClick={() => onViewDetails(product)}
-      className="group relative flex flex-col bg-white border border-black/5 rounded-2xl overflow-hidden hover:border-[#d35400]/30 transition-all duration-500 hover:shadow-[0_20px_50px_rgba(211,84,0,0.12)] cursor-pointer"
+      className="group relative flex flex-col bg-white border border-black/5 rounded-2xl overflow-hidden hover:border-[#d35400]/30 transition-all duration-500 hover:shadow-[0_20px_50px_rgba(211,84,0,0.12)] cursor-pointer isolate"
     >
       <div className="aspect-square overflow-hidden bg-gray-100 relative">
         <img
-          src={currentImage}
-          alt={product.name}
+          src={optimizeImageUrl(currentImage, 600, 75)}
+          alt={`${product.name} – ${product.department || 'Zenith Centre'}`}
           loading="lazy"
-          className="w-full h-full object-cover opacity-90 group-hover:opacity-100 group-hover:scale-110 transition-all duration-700"
-          referrerPolicy="no-referrer"
+          decoding="async"
+          className="w-full h-full object-cover opacity-95 group-hover:opacity-100 group-hover:scale-110 transition-all duration-700 transform-gpu backface-hidden [transform:translateZ(0)] text-[0px]"
+          onError={(e) => {
+            const target = e.target as HTMLImageElement;
+            target.onerror = null;
+            target.src = `https://placehold.co/400x400/f3f4f6/52525b?text=${encodeURIComponent(product.name)}`;
+          }}
         />
         <div className="absolute top-3 right-3">
-          <span className="px-2 py-1 bg-white/90 backdrop-blur-md text-[#d35400] text-[8px] font-bold rounded-full shadow-sm uppercase tracking-[0.1em]">
+          <span className="px-2 py-1 bg-white/95 backdrop-blur-md text-[#b34700] text-[9px] font-bold rounded-full shadow-sm uppercase tracking-[0.1em]">
             {product.department}
           </span>
         </div>
         {product.discountPercentage && (
-          <div className="absolute top-0 left-0 h-full w-8 flex items-center justify-center bg-red-600/90 backdrop-blur-sm z-10">
+          <div className="absolute top-0 left-0 h-full w-8 flex items-center justify-center bg-red-600/95 backdrop-blur-sm z-10">
             <span className="text-white text-[10px] font-black uppercase tracking-tighter [writing-mode:vertical-lr] rotate-180">
               SAVE {product.discountPercentage}% OFF
             </span>
           </div>
         )}
         {product.stock !== undefined && product.stock <= minStockThreshold && (
-          <div className="absolute bottom-2 left-2 bg-red-500/90 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-black text-white uppercase tracking-widest z-10 shadow-lg">
+          <div className="absolute bottom-2 left-2 bg-red-600/95 backdrop-blur-md px-2 py-0.5 rounded text-[9px] font-black text-white uppercase tracking-widest z-10 shadow-lg">
             Low Stock: {product.stock} left
           </div>
         )}
@@ -71,12 +77,14 @@ export const ProductCard: React.FC<Props> = ({ product, onAddToCart, onViewDetai
                 return (
                   <button
                     key={color}
+                    type="button"
+                    aria-label={`Select color ${color}`}
                     onClick={() => {
                       if (colorImage) {
                         setCurrentImage(colorImage);
                       }
                     }}
-                    className={`w-3 h-3 rounded-full border border-black/10 transition-all hover:scale-125 ${currentImage === colorImage ? 'ring-1 ring-[#d35400] ring-offset-1' : ''}`}
+                    className={`w-4 h-4 rounded-full border border-black/15 transition-all hover:scale-125 ${currentImage === colorImage ? 'ring-1 ring-[#d35400] ring-offset-1' : ''}`}
                     style={isValidHex ? { backgroundColor: color } : {}}
                     title={color}
                   />
@@ -87,26 +95,28 @@ export const ProductCard: React.FC<Props> = ({ product, onAddToCart, onViewDetai
 
           <div className="flex items-center gap-1 mb-2">
             {[...Array(5)].map((_, i) => (
-              <Star key={i} size={8} className="fill-yellow-400 text-yellow-400" />
+              <Star key={i} size={9} className="fill-yellow-500 text-yellow-500" />
             ))}
-            <span className="text-[8px] text-gray-400 font-sans uppercase tracking-widest ml-1">(4.8)</span>
+            <span className="text-[10px] text-gray-600 font-sans uppercase tracking-widest ml-1">(4.8)</span>
           </div>
           
           <div className="flex justify-between items-end gap-2">
             <div className="flex flex-col">
               {product.originalPrice && (
-                <span className="text-[9px] text-gray-300 font-sans line-through">
+                <span className="text-[10px] text-gray-500 font-sans line-through">
                   {formatPrice(Number(product.originalPrice), currency)}
                 </span>
               )}
               <p className="text-sm sm:text-base text-[#1a1a1a] font-sans font-bold tracking-tight">
                 {product.optionPriceModifiers && Object.keys(product.optionPriceModifiers).length > 0 && (
-                  <span className="text-[8px] text-gray-300 block -mb-0.5 uppercase tracking-widest font-bold">From</span>
+                  <span className="text-[9px] text-gray-600 block -mb-0.5 uppercase tracking-widest font-bold">From</span>
                 )}
                 {formatPrice(Number(product.price), currency)}
               </p>
             </div>
             <button 
+              type="button"
+              aria-label={product.stock === 0 ? `${product.name} sold out` : `Add ${product.name} to cart`}
               onClick={(e) => {
                 e.stopPropagation();
                 if (product.stock === undefined || product.stock > 0) {
@@ -114,9 +124,9 @@ export const ProductCard: React.FC<Props> = ({ product, onAddToCart, onViewDetai
                 }
               }}
               disabled={product.stock === 0}
-              className={`flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-lg text-[9px] font-bold uppercase tracking-widest transition-all duration-300 shadow-sm ${
+              className={`flex items-center justify-center min-w-[36px] min-h-[36px] sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all duration-300 shadow-sm ${
                 product.stock === 0 
-                  ? 'bg-gray-100 text-gray-300 cursor-not-allowed' 
+                  ? 'bg-gray-100 text-gray-500 cursor-not-allowed' 
                   : 'bg-[#1a1a1a] text-white hover:bg-[#d35400] active:scale-95'
               }`}
             >
@@ -125,7 +135,7 @@ export const ProductCard: React.FC<Props> = ({ product, onAddToCart, onViewDetai
               ) : (
                 <>
                   <span className="hidden sm:inline mr-1">Add</span>
-                  <ShoppingCart size={12} />
+                  <ShoppingCart size={13} />
                 </>
               )}
             </button>
@@ -135,3 +145,4 @@ export const ProductCard: React.FC<Props> = ({ product, onAddToCart, onViewDetai
     </motion.div>
   );
 }
+

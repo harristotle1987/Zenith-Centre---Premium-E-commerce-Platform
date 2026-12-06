@@ -25,6 +25,8 @@ export function Feedback({ productId, user }: FeedbackProps) {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [guestName, setGuestName] = useState('');
+  const [websiteTrap, setWebsiteTrap] = useState('');
+  const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -34,7 +36,6 @@ export function Feedback({ productId, user }: FeedbackProps) {
 
   const fetchFeedback = async () => {
     if (!productId || isNaN(Number(productId))) {
-      console.warn('Invalid or missing productId for feedback fetch:', productId);
       setIsLoading(false);
       return;
     }
@@ -42,14 +43,10 @@ export function Feedback({ productId, user }: FeedbackProps) {
     setIsLoading(true);
     try {
       const url = getApiUrl(`/api/feedback/${productId}`);
-      console.log('Fetching feedback from:', url);
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setFeedbacks(data);
-      } else {
-        const errorText = await res.text().catch(() => 'No error body');
-        console.error(`Feedback fetch failed with status ${res.status}:`, errorText);
       }
     } catch (err) {
       console.error('Failed to fetch feedback (Network Error):', err);
@@ -60,27 +57,40 @@ export function Feedback({ productId, user }: FeedbackProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user && !guestName) {
-      alert('Please provide your name to submit feedback.');
+    setFormError('');
+    if (websiteTrap) return;
+
+    if (!user && guestName.trim().length < 2) {
+      const msg = 'Please provide your name (at least 2 characters) to submit feedback.';
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
-    if (!comment) {
-      alert('Please provide a comment.');
+    if (comment.trim().length < 2) {
+      const msg = 'Please enter a feedback comment.';
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
     setIsSubmitting(true);
     const loadingToast = toast.loading('Submitting feedback...');
     try {
+      const token = localStorage.getItem('token');
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (user && token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const res = await fetch(getApiUrl('/api/feedback'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           product_id: productId,
-          user_id: user?.id,
-          guest_name: user ? null : guestName,
+          guest_name: user ? null : guestName.trim(),
           rating,
-          comment
+          comment: comment.trim(),
+          website: websiteTrap,
         })
       });
 
@@ -91,9 +101,12 @@ export function Feedback({ productId, user }: FeedbackProps) {
         toast.success('Feedback submitted successfully!');
         fetchFeedback();
       } else {
-        toast.error('Failed to submit feedback.');
+        const data = await res.json().catch(() => ({}));
+        const msg = data.error || 'Failed to submit feedback.';
+        setFormError(msg);
+        toast.error(msg);
       }
-    } catch (err) {
+    } catch {
       toast.error('Connection error while submitting feedback.');
     } finally {
       setIsSubmitting(false);
@@ -110,9 +123,26 @@ export function Feedback({ productId, user }: FeedbackProps) {
         </h3>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <input
+            type="text"
+            name="website"
+            value={websiteTrap}
+            onChange={(e) => setWebsiteTrap(e.target.value)}
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="hidden"
+          />
+
+          {formError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+              {formError}
+            </div>
+          )}
+
           {!user && (
             <div>
-              <label className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2 block">Your Name</label>
+              <label className="text-xs font-bold text-gray-600 uppercase tracking-widest mb-2 block">Your Name</label>
               <input
                 type="text"
                 value={guestName}
@@ -124,14 +154,15 @@ export function Feedback({ productId, user }: FeedbackProps) {
           )}
 
           <div>
-            <label className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2 block">Rating</label>
+            <label className="text-xs font-bold text-gray-600 uppercase tracking-widest mb-2 block">Rating</label>
             <div className="flex gap-2">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
                   key={star}
                   type="button"
+                  aria-label={`Rate ${star} stars`}
                   onClick={() => setRating(star)}
-                  className={`p-1 transition-all ${rating >= star ? 'text-yellow-400 scale-110' : 'text-gray-200 hover:text-yellow-200'}`}
+                  className={`p-1 transition-all ${rating >= star ? 'text-yellow-500 scale-110' : 'text-gray-300 hover:text-yellow-300'}`}
                 >
                   <Star size={24} fill={rating >= star ? 'currentColor' : 'none'} />
                 </button>
@@ -140,7 +171,7 @@ export function Feedback({ productId, user }: FeedbackProps) {
           </div>
 
           <div>
-            <label className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2 block">Your Comment</label>
+            <label className="text-xs font-bold text-gray-600 uppercase tracking-widest mb-2 block">Your Comment</label>
             <textarea
               value={comment}
               onChange={(e) => setComment(e.target.value)}
@@ -161,7 +192,7 @@ export function Feedback({ productId, user }: FeedbackProps) {
       </div>
 
       <div className="space-y-4">
-        <h4 className="text-sm font-bold text-gray-400 uppercase tracking-widest">Recent Reviews</h4>
+        <h4 className="text-sm font-bold text-gray-600 uppercase tracking-widest">Recent Reviews</h4>
         
         {isLoading ? (
           <div className="flex justify-center py-8">
@@ -169,7 +200,7 @@ export function Feedback({ productId, user }: FeedbackProps) {
           </div>
         ) : feedbacks.length === 0 ? (
           <div className="text-center py-12 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-            <p className="text-gray-400 text-sm">No feedback yet. Be the first to review!</p>
+            <p className="text-gray-600 text-sm">No feedback yet. Be the first to review!</p>
           </div>
         ) : (
           <div className="grid gap-4">
@@ -183,12 +214,12 @@ export function Feedback({ productId, user }: FeedbackProps) {
                 >
                   <div className="flex justify-between items-start mb-2">
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-400">
+                      <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-600">
                         <User size={16} />
                       </div>
                       <div>
                         <p className="text-sm font-bold text-[#1a1a1a]">{item.user_name || item.guest_name || 'Anonymous'}</p>
-                        <p className="text-[10px] text-gray-400">{new Date(item.created_at).toLocaleDateString()}</p>
+                        <p className="text-[11px] text-gray-500">{new Date(item.created_at).toLocaleDateString()}</p>
                       </div>
                     </div>
                     <div className="flex gap-0.5">
@@ -196,13 +227,13 @@ export function Feedback({ productId, user }: FeedbackProps) {
                         <Star
                           key={i}
                           size={12}
-                          className={i < item.rating ? 'text-yellow-400' : 'text-gray-200'}
+                          className={i < item.rating ? 'text-yellow-500' : 'text-gray-300'}
                           fill={i < item.rating ? 'currentColor' : 'none'}
                         />
                       ))}
                     </div>
                   </div>
-                  <p className="text-sm text-gray-600 leading-relaxed">{item.comment}</p>
+                  <p className="text-sm text-gray-700 leading-relaxed">{item.comment}</p>
                 </motion.div>
               ))}
             </AnimatePresence>
@@ -212,3 +243,4 @@ export function Feedback({ productId, user }: FeedbackProps) {
     </div>
   );
 }
+

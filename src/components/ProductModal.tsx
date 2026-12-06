@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, ShoppingCart, Star, ShieldCheck, Truck, ArrowLeft, Plus, Minus } from 'lucide-react';
 import { Product } from '../constants/products';
 import { Currency, formatPrice } from '../utils/currency';
+import { optimizeImageUrl } from '../utils/image';
 import { Feedback } from './Feedback';
 
 interface ProductModalProps {
@@ -179,7 +180,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     activeImageIdx === idx ? 'border-[#d35400] shadow-md scale-105' : 'border-transparent opacity-60 hover:opacity-100'
                   }`}
                 >
-                  <img src={img} alt="thumb" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  <img src={optimizeImageUrl(img, 200, 70)} alt={`${product.name} thumbnail ${idx + 1}`} loading="lazy" decoding="async" className="w-full h-full object-cover text-[0px]" referrerPolicy="no-referrer" onError={(e) => { (e.target as HTMLImageElement).src = `https://placehold.co/400x400/f3f4f6/52525b?text=Image` }} />
                 </button>
               ))}
             </div>
@@ -197,10 +198,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     className="gallery-image-wrapper w-full aspect-[4/3] md:aspect-[4/5] relative bg-white overflow-hidden snap-start"
                   >
                     <img
-                      src={img}
+                      src={optimizeImageUrl(img, 900, 80)}
                       alt={`${product.name} - view ${idx + 1}`}
-                      className="w-full h-full object-cover"
+                      loading={idx === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      className="w-full h-full object-cover text-[0px]"
                       referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement;
+                        target.onerror = null;
+                        target.src = `https://placehold.co/800x800/f3f4f6/52525b?text=${encodeURIComponent(product.name)}`;
+                      }}
                     />
                     {idx === 0 && product.discountPercentage && (
                       <div className="absolute top-0 left-0 h-full w-8 md:w-10 flex items-center justify-center bg-red-600/90 backdrop-blur-sm z-10 shadow-xl">

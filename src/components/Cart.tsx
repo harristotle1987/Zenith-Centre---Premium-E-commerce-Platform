@@ -4,8 +4,10 @@ import { toast } from 'sonner';
 import { ShoppingCart, X, Plus, Minus, CreditCard, ShoppingBag, ArrowRight, Receipt, ShieldCheck, Landmark, Smartphone } from 'lucide-react';
 import { usePaystackPayment } from 'react-paystack';
 import { getApiUrl } from '../utils/api';
+import { validateEmail, validatePhone } from '../utils/validation';
+import { trackEvent } from '../utils/analytics';
 import { Product } from '../constants/products';
-import { Currency, formatPrice, EXCHANGE_RATE } from '../utils/currency';
+import { Currency, formatPrice } from '../utils/currency';
 
 interface CartItem extends Product {
   cartItemId: string;
@@ -37,6 +39,7 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemove, onChe
   const [guestEmail, setGuestEmail] = useState(user?.email || '');
   const [guestContact, setGuestContact] = useState(user?.contact_info || '');
   const [deliveryAddress, setDeliveryAddress] = useState(user?.address || '');
+  const [websiteTrap, setWebsiteTrap] = useState('');
 
   const [errors, setErrors] = useState<{ name?: string; email?: string; contact?: string; address?: string }>({});
 
@@ -58,13 +61,15 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemove, onChe
 
   const validate = () => {
     const newErrors: { name?: string; email?: string; contact?: string; address?: string } = {};
-    if (!guestName.trim()) newErrors.name = 'Full name is required';
-    if (!guestEmail.trim()) {
-      newErrors.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(guestEmail)) {
-      newErrors.email = 'Invalid email format';
+    if (guestName.trim().length < 2) newErrors.name = 'Full name must be at least 2 characters';
+    const emailCheck = validateEmail(guestEmail);
+    if (!emailCheck.valid) {
+      newErrors.email = emailCheck.error;
     }
-    if (!guestContact.trim()) newErrors.contact = 'Contact number is required';
+    const phoneCheck = validatePhone(guestContact);
+    if (!phoneCheck.valid) {
+      newErrors.contact = phoneCheck.error;
+    }
     if (orderType === 'delivery' && !deliveryAddress.trim()) {
       newErrors.address = 'Delivery address is required';
     }
@@ -121,10 +126,9 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemove, onChe
         guest_name: guestName,
         guest_email: guestEmail,
         guest_contact: guestContact,
-        delivery_address: orderType === 'delivery' ? deliveryAddress : null
+        delivery_address: orderType === 'delivery' ? deliveryAddress : null,
+        website: websiteTrap
       };
-
-      console.log('Sending order request to:', endpoint, body);
 
       const res = await fetch(getApiUrl(endpoint), {
         method: 'POST',
@@ -134,7 +138,7 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemove, onChe
 
       if (res.ok) {
         const data = await res.json();
-        console.log('Order successful:', data);
+        trackEvent('order_complete', orderType, { orderNumber: data.orderNumber });
         setOrderSuccess(data.orderNumber || data.orderId);
         toast.success('Order placed successfully!');
         onCheckout(orderType);
@@ -167,11 +171,11 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemove, onChe
   };
 
   const handleCheckout = async () => {
-    console.log('Handle checkout initiated');
+    if (websiteTrap) return;
     if (!validate()) {
-      console.log('Validation failed', errors);
       return;
     }
+    trackEvent('begin_checkout', paymentMethod, { itemCount: items.length });
     
     if (paymentMethod === 'card') {
       if (!paystackPublicKey || paystackPublicKey === 'pk_test_placeholder') {
@@ -263,8 +267,8 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemove, onChe
                       onClick={() => setEditingItemId(editingItemId === item.cartItemId ? null : item.cartItemId)}
                       className={`relative flex items-center gap-4 group cursor-pointer p-3 rounded-xl transition-all ${editingItemId === item.cartItemId ? 'bg-gray-100' : 'hover:bg-gray-50'}`}
                     >
-                      <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 border border-black/5 flex-shrink-0">
-                        <img src={item.image} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+                      <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 border border-black/5 flex-shrink-0 isolate">
+                        <img src={item.image} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 transform-gpu backface-hidden [transform:translateZ(0)] text-[0px]" onError={(e) => { (e.target as HTMLImageElement).src = `https://placehold.co/100x100/f3f4f6/a1a1aa?text=Image` }} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <h4 className="font-serif font-bold text-[#1a1a1a] truncate">{item.name}</h4>
@@ -314,7 +318,17 @@ export function Cart({ isOpen, onClose, items, onUpdateQuantity, onRemove, onChe
 
                 <div className="pt-4 border-t border-black/5">
                   <div className="mb-4 space-y-3">
-                    <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">Order Identification</label>
+                    <label className="text-xs font-bold text-gray-600 uppercase tracking-widest">Order Identification</label>
+                    <input
+                      type="text"
+                      name="website"
+                      value={websiteTrap}
+                      onChange={(e) => setWebsiteTrap(e.target.value)}
+                      tabIndex={-1}
+                      autoComplete="off"
+                      aria-hidden="true"
+                      className="hidden"
+                    />
                     <div className="space-y-1">
                       <input 
                         type="text" 

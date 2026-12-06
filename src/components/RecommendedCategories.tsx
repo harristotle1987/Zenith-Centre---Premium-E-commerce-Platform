@@ -37,14 +37,19 @@ export function RecommendedCategories({ categories, onCategoryClick, settings }:
               transition={{ delay: index * 0.1 }}
               viewport={{ once: true }}
               onClick={() => onCategoryClick(category)}
-              className="group relative h-48 rounded-2xl overflow-hidden bg-gray-100 border border-black/5 hover:border-[#d35400]/30 transition-all duration-500"
+              className="group relative h-48 rounded-2xl overflow-hidden bg-gray-100 border border-black/5 hover:border-[#d35400]/30 transition-all duration-500 isolate"
             >
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent z-10" />
               <img 
                 src={getImageUrl(category, index)}
                 alt={category}
-                className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 transform-gpu backface-hidden [transform:translateZ(0)] text-[0px]"
                 referrerPolicy="no-referrer"
+                onError={(e) => {
+                  const target = e.target as HTMLImageElement;
+                  target.onerror = null;
+                  target.src = `https://placehold.co/400x300/f3f4f6/a1a1aa?text=${encodeURIComponent(category)}`;
+                }}
               />
               <div className="absolute bottom-0 left-0 right-0 p-6 z-20">
                 <h3 className="text-white font-serif text-xl mb-1">{category}</h3>

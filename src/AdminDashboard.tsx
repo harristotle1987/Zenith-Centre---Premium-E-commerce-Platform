@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { io } from 'socket.io-client';
 import { Product } from './constants/products';
-import { Trash2, Plus, Database, TrendingUp, Users, Package, Layers, DollarSign, Calendar, User as UserIcon, ShoppingBag, Menu, X, ChevronDown, Check, Edit, Activity, Settings, Search, MapPin, Phone, Shield, Printer, Eye, EyeOff } from 'lucide-react';
+import { Trash2, Plus, Database, TrendingUp, Users, Package, Layers, DollarSign, Calendar, User as UserIcon, ShoppingBag, Menu, X, ChevronDown, Check, Edit, Activity, Settings, Search, MapPin, Phone, Shield, Printer, Eye, EyeOff, AlertTriangle, CheckCircle2, RefreshCw, Server, BarChart3 } from 'lucide-react';
 import { getApiUrl } from './utils/api';
 import { Currency, formatPrice } from './utils/currency';
 import { toast } from 'sonner';
@@ -21,7 +21,7 @@ interface AdminDashboardProps {
 
 export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange, onLogout }: AdminDashboardProps) {
   const baseUrl = getApiUrl('');
-  const [activeTab, setActiveTab] = useState<'pos' | 'products' | 'departments' | 'accounts' | 'staff' | 'transactions' | 'activities' | 'pending_orders' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'pos' | 'products' | 'departments' | 'accounts' | 'staff' | 'transactions' | 'activities' | 'pending_orders' | 'settings' | 'monitoring'>(() => {
     return (localStorage.getItem('adminActiveTab') as any) || 'pos';
   });
 
@@ -34,6 +34,10 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
   const [featuredImageUrl2, setFeaturedImageUrl2] = useState('');
   const [featuredImageUrl3, setFeaturedImageUrl3] = useState('');
   const [featuredImageUrl4, setFeaturedImageUrl4] = useState('');
+  const [announcementText, setAnnouncementText] = useState('');
+  const [announcementEnabled, setAnnouncementEnabled] = useState(false);
+  const [cartReminderTimers, setCartReminderTimers] = useState<number[]>([5]);
+  const [cartReminderEnabled, setCartReminderEnabled] = useState(false);
   const [profileImageUrl, setProfileImageUrl] = useState(user?.profile_image_url || '');
   const [profileName, setProfileName] = useState(user?.name || '');
   const [profileContact, setProfileContact] = useState(user?.contact_info || '');
@@ -174,6 +178,9 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState<'success' | 'error'>('success');
+  const [monitoringData, setMonitoringData] = useState<any>(null);
+  const [analyticsData, setAnalyticsData] = useState<{ byEvent: any[]; topPages: any[] }>({ byEvent: [], topPages: [] });
+  const [loadingMonitoring, setLoadingMonitoring] = useState(false);
   
   // Confirmation Modal State
   const [showConfirm, setShowConfirm] = useState(false);
@@ -183,6 +190,13 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
     onConfirm: () => void;
     isDanger?: boolean;
   } | null>(null);
+
+  // Database Reset Password Verification Modal State
+  const [showResetDbModal, setShowResetDbModal] = useState(false);
+  const [resetDbPassword, setResetDbPassword] = useState('');
+  const [showResetDbPassword, setShowResetDbPassword] = useState(false);
+  const [resetDbError, setResetDbError] = useState('');
+  const [isResettingDb, setIsResettingDb] = useState(false);
 
   const [editingStockId, setEditingStockId] = useState<string | null>(null);
   const [editStockValue, setEditStockValue] = useState('');
@@ -329,8 +343,8 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
 
       if (user?.role === 'super_admin' || user?.role === 'accountant' || user?.role === 'secretary' || user?.role === 'staff' || user?.role === 'manager' || user?.role === 'counter_staff') {
         const [accRes, transRes] = await Promise.all([
-          fetchWithAuth(getApiUrl('/api/admin/accounts'), { headers }),
-          fetchWithAuth(getApiUrl('/api/admin/transactions'), { headers })
+          fetchWithAuth(getApiUrl('/api/admin/accts'), { headers }),
+          fetchWithAuth(getApiUrl('/api/admin/txns'), { headers })
         ]);
         if (accRes.ok) setAccountsData(await accRes.json());
         if (transRes.ok) setTransactions(await transRes.json());
@@ -346,20 +360,32 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
           if (settings.featuredImageUrl2) setFeaturedImageUrl2(settings.featuredImageUrl2);
           if (settings.featuredImageUrl3) setFeaturedImageUrl3(settings.featuredImageUrl3);
           if (settings.featuredImageUrl4) setFeaturedImageUrl4(settings.featuredImageUrl4);
+          if (settings.announcementText !== undefined) setAnnouncementText(settings.announcementText);
+          if (settings.announcementEnabled !== undefined) setAnnouncementEnabled(settings.announcementEnabled === 'true');
+          if (settings.cartReminderTimers) {
+            try { setCartReminderTimers(JSON.parse(settings.cartReminderTimers)); } catch (e) {}
+          } else if (settings.cartReminderTimer) {
+            setCartReminderTimers([Number(settings.cartReminderTimer)]);
+          }
+          if (settings.cartReminderEnabled !== undefined) setCartReminderEnabled(settings.cartReminderEnabled === 'true');
         }
       }
 
       if (user?.role === 'super_admin' || user?.role === 'manager') {
-        const [staffRes, activitiesRes, usersRes, rolesRes] = await Promise.all([
+        const [staffRes, activitiesRes, usersRes, rolesRes, monitoringRes, analyticsRes] = await Promise.all([
           fetchWithAuth(getApiUrl('/api/admin/staff'), { headers }),
           fetchWithAuth(getApiUrl('/api/admin/activities'), { headers }),
           fetchWithAuth(getApiUrl('/api/admin/users'), { headers }),
-          fetchWithAuth(getApiUrl('/api/admin/roles'), { headers })
+          fetchWithAuth(getApiUrl('/api/admin/roles'), { headers }),
+          fetchWithAuth(getApiUrl('/api/admin/monitoring'), { headers }),
+          fetchWithAuth(getApiUrl('/api/admin/analytics'), { headers })
         ]);
         if (staffRes.ok) setStaffList(await staffRes.json());
         if (activitiesRes.ok) setAllActivities(await activitiesRes.json());
         if (usersRes.ok) setAllUsers(await usersRes.json());
         if (rolesRes.ok) setRoles(await rolesRes.json());
+        if (monitoringRes.ok) setMonitoringData(await monitoringRes.json());
+        if (analyticsRes.ok) setAnalyticsData(await analyticsRes.json());
       }
 
       // Fetch pending orders for all allowed roles
@@ -391,7 +417,8 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
     }
     fetchData();
 
-    const socket = io();
+    const token = localStorage.getItem('token');
+    const socket = io(getApiUrl(''), { auth: { token } });
     
     socket.on('newOrder', () => {
       fetchData(true);
@@ -409,6 +436,15 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
 
     socket.on('activityAdded', (newActivity) => {
       setAllActivities(prev => [newActivity, ...prev]);
+    });
+
+    socket.on('monitoringAlert', (alert) => {
+      setMonitoringData((prev: any) => prev ? { ...prev, alerts: [alert, ...(prev.alerts || [])].slice(0, 100) } : prev);
+      if (alert?.level === 'critical') {
+        toast.error(`Alert: ${alert.message}`);
+      } else if (alert?.level === 'warning') {
+        toast.warning(`Warning: ${alert.message}`);
+      }
     });
 
     socket.on('productAdded', (newProduct) => {
@@ -485,23 +521,50 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
     }
   };
 
-  const initDb = async () => {
-    const loadingToast = toast.loading('Initializing database...');
+  const openResetDbModal = () => {
+    setResetDbPassword('');
+    setResetDbError('');
+    setShowResetDbPassword(false);
+    setShowResetDbModal(true);
+  };
+
+  const confirmResetDb = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetDbPassword.trim()) {
+      setResetDbError('Please enter your login password to continue.');
+      return;
+    }
+
+    setIsResettingDb(true);
+    setResetDbError('');
+    const loadingToast = toast.loading('Verifying password and resetting database...');
     try {
-      const res = await fetch(getApiUrl('/api/init-db?reset=true'), { 
+      const res = await fetch(getApiUrl('/api/init-db?reset=true'), {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({ password: resetDbPassword })
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        showMessage('Database reset and initialized successfully!');
+        setShowResetDbModal(false);
+        setResetDbPassword('');
+        setResetDbError('');
+        showMessage(data.message || 'Database reset and initialized successfully!');
         fetchData();
       } else {
-        const data = await res.json();
-        showMessage(data.error || 'Failed to initialize database.', 'error');
+        const errMsg = data.error || 'Failed to verify password or reset database.';
+        setResetDbError(errMsg);
+        showMessage(errMsg, 'error');
       }
     } catch (error) {
-      showMessage('Error initializing database.', 'error');
+      const errMsg = 'Error connecting to server while resetting database.';
+      setResetDbError(errMsg);
+      showMessage(errMsg, 'error');
     } finally {
+      setIsResettingDb(false);
       toast.dismiss(loadingToast);
     }
   };
@@ -1485,6 +1548,82 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
         </div>
       )}
 
+      {/* Database Deletion Password Verification Modal */}
+      {showResetDbModal && (
+        <div className="fixed inset-0 z-[105] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={() => !isResettingDb && setShowResetDbModal(false)}
+          />
+          <div className="relative bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-red-200 animate-in fade-in zoom-in duration-200">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <h3 className="text-xl font-serif font-bold text-[#1a1a1a]">Confirm Database Deletion</h3>
+                <p className="text-xs text-red-600 font-semibold">This action permanently wipes orders, users, and custom data.</p>
+              </div>
+            </div>
+            <p className="text-sm text-gray-600 mb-4 leading-relaxed">
+              To avoid deleting the database by mistake, enter your admin login password ({user?.email}) to confirm and reinitialize the catalog.
+            </p>
+            <form onSubmit={confirmResetDb} className="space-y-4">
+              <div>
+                <label htmlFor="reset-db-password" className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                  Admin Login Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="reset-db-password"
+                    type={showResetDbPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={resetDbPassword}
+                    onChange={(e) => {
+                      setResetDbPassword(e.target.value);
+                      if (resetDbError) setResetDbError('');
+                    }}
+                    placeholder="Enter your login password"
+                    disabled={isResettingDb}
+                    autoFocus
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl pl-4 pr-11 py-2.5 text-sm text-[#1a1a1a] focus:outline-none focus:border-red-500"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetDbPassword(!showResetDbPassword)}
+                    aria-label={showResetDbPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-800"
+                  >
+                    {showResetDbPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                {resetDbError && (
+                  <p className="mt-2 text-xs font-medium text-red-600">{resetDbError}</p>
+                )}
+              </div>
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={isResettingDb || !resetDbPassword.trim()}
+                  className="flex-1 py-2.5 rounded-lg font-bold transition-all bg-red-600 hover:bg-red-700 disabled:bg-red-300 disabled:cursor-not-allowed text-white shadow-lg shadow-red-600/20"
+                >
+                  {isResettingDb ? 'Verifying...' : 'Delete & Reset DB'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isResettingDb}
+                  onClick={() => setShowResetDbModal(false)}
+                  className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 py-2.5 rounded-lg font-bold transition-all disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Transaction Details Modal */}
       {showTransactionModal && selectedTransaction && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
@@ -1865,13 +2004,15 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
               <Activity size={18} />
               Check Connection
             </button>
-            <button 
-              onClick={initDb}
-              className="flex items-center gap-2 bg-gray-100 text-gray-600 hover:bg-gray-200 px-4 py-2 rounded-lg transition-colors font-medium text-sm"
-            >
-              <Database size={18} />
-              Reset DB
-            </button>
+            {user?.role === 'super_admin' && (
+              <button 
+                onClick={openResetDbModal}
+                className="flex items-center gap-2 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 px-4 py-2 rounded-lg transition-colors font-medium text-sm"
+              >
+                <Database size={18} />
+                Reset DB
+              </button>
+            )}
           </div>
         </div>
 
@@ -1977,12 +2118,27 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
                   </button>
                 )}
                 {(user?.role === 'super_admin' || user?.role === 'manager') && (
-                  <button 
-                    onClick={() => { setActiveTab('settings'); setIsMenuOpen(false); }}
-                    className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-bold transition-all ${activeTab === 'settings' ? 'bg-[#d35400] text-white' : 'text-gray-600 hover:bg-gray-50'}`}
-                  >
-                    <Settings size={18} /> Settings
-                  </button>
+                  <>
+                    <button 
+                      onClick={() => { setActiveTab('monitoring'); setIsMenuOpen(false); }}
+                      className={`flex items-center justify-between w-full px-4 py-3 rounded-lg text-sm font-bold transition-all ${activeTab === 'monitoring' ? 'bg-[#d35400] text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Shield size={18} /> Health & Alerts
+                      </div>
+                      {(monitoringData?.alerts?.filter((a: any) => !a.resolved)?.length || 0) > 0 && (
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${activeTab === 'monitoring' ? 'bg-white text-[#d35400]' : 'bg-red-600 text-white'}`}>
+                          {monitoringData.alerts.filter((a: any) => !a.resolved).length}
+                        </span>
+                      )}
+                    </button>
+                    <button 
+                      onClick={() => { setActiveTab('settings'); setIsMenuOpen(false); }}
+                      className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-bold transition-all ${activeTab === 'settings' ? 'bg-[#d35400] text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+                    >
+                      <Settings size={18} /> Settings
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -2278,6 +2434,148 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
                     >
                       Update
                     </button>
+                  </div>
+                </div>
+
+                {/* Marketing & Notifications */}
+                <div className="p-4 bg-gray-50 rounded-xl border border-black/5 space-y-4">
+                  <div>
+                    <label className="text-sm font-bold text-gray-600 block mb-1">Marketing & Notifications</label>
+                    <p className="text-xs text-gray-400 mb-4">Manage customer-facing popups and reminders.</p>
+                  </div>
+
+                  <div className="space-y-4">
+                    {/* Announcement Toggle */}
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-bold text-gray-500">Enable Announcement Popup</label>
+                      <button
+                        onClick={async () => {
+                          const newVal = !announcementEnabled;
+                          setAnnouncementEnabled(newVal);
+                          await fetch(getApiUrl('/api/admin/settings'), {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                            body: JSON.stringify({ key: 'announcementEnabled', value: newVal ? 'true' : 'false' })
+                          });
+                          showMessage(`Announcement ${newVal ? 'enabled' : 'disabled'}`);
+                        }}
+                        className={`w-12 h-6 rounded-full transition-colors relative ${announcementEnabled ? 'bg-[#d35400]' : 'bg-gray-300'}`}
+                      >
+                        <div className={`w-4 h-4 bg-white rounded-full absolute top-1 transition-transform ${announcementEnabled ? 'translate-x-7' : 'translate-x-1'}`} />
+                      </button>
+                    </div>
+
+                    {/* Announcement Text */}
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
+                      <label className="text-xs font-bold text-gray-500 w-32">Announcement Content</label>
+                      <textarea
+                        value={announcementText}
+                        onChange={(e) => setAnnouncementText(e.target.value)}
+                        placeholder="Welcome to our store! Enjoy 20% off your first order."
+                        className="flex-1 px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-[#d35400] w-full resize-none h-20"
+                      />
+                      <button
+                        onClick={async () => {
+                          const loadingToast = toast.loading('Saving announcement...');
+                          try {
+                            const res = await fetch(getApiUrl('/api/admin/settings'), {
+                              method: 'PUT',
+                              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                              body: JSON.stringify({ key: 'announcementText', value: announcementText })
+                            });
+                            if (res.ok) showMessage('Announcement saved!');
+                            else showMessage('Failed to save', 'error');
+                          } catch (err) {
+                            showMessage('Connection error', 'error');
+                          } finally {
+                            toast.dismiss(loadingToast);
+                          }
+                        }}
+                        className="bg-[#1a1a1a] hover:bg-[#d35400] text-white px-4 py-2 rounded-lg text-sm font-bold transition-all w-full sm:w-auto h-20"
+                      >
+                        Save
+                      </button>
+                    </div>
+
+                    {/* Cart Reminder */}
+                    <div className="pt-4 border-t border-black/5 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <label className="text-sm font-bold text-gray-500">Enable Cart Reminder Toast Notification</label>
+                        <button
+                          onClick={async () => {
+                            const newVal = !cartReminderEnabled;
+                            setCartReminderEnabled(newVal);
+                            await fetch(getApiUrl('/api/admin/settings'), {
+                              method: 'PUT',
+                              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                              body: JSON.stringify({ key: 'cartReminderEnabled', value: newVal ? 'true' : 'false' })
+                            });
+                            showMessage(`Cart reminder toast ${newVal ? 'enabled' : 'disabled'}`);
+                          }}
+                          className={`w-12 h-6 rounded-full transition-colors relative ${cartReminderEnabled ? 'bg-[#d35400]' : 'bg-gray-300'}`}
+                        >
+                          <div className={`w-4 h-4 bg-white rounded-full absolute top-1 transition-transform ${cartReminderEnabled ? 'translate-x-7' : 'translate-x-1'}`} />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-col gap-4">
+                        <div className="flex items-center justify-between">
+                          <label className="text-sm font-bold text-gray-500">Cart Reminder Times (in minutes)</label>
+                          <button
+                            onClick={() => setCartReminderTimers([...cartReminderTimers, 5])}
+                            className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded text-xs font-bold transition-colors"
+                          >
+                            + Add Time
+                          </button>
+                        </div>
+                        {cartReminderTimers.map((timer, index) => (
+                          <div key={index} className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min="1"
+                              value={timer}
+                              onChange={(e) => {
+                                const newTimers = [...cartReminderTimers];
+                                newTimers[index] = Number(e.target.value);
+                                setCartReminderTimers(newTimers);
+                              }}
+                              className="w-24 px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-[#d35400]"
+                            />
+                            <span className="text-sm text-gray-500">minutes</span>
+                            <button
+                              onClick={() => {
+                                const newTimers = cartReminderTimers.filter((_, i) => i !== index);
+                                setCartReminderTimers(newTimers);
+                              }}
+                              className="p-2 text-red-500 hover:bg-red-50 rounded bg-white border border-red-200"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          onClick={async () => {
+                            const loadingToast = toast.loading('Saving timers...');
+                            try {
+                              const res = await fetch(getApiUrl('/api/admin/settings'), {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                                body: JSON.stringify({ key: 'cartReminderTimers', value: JSON.stringify(cartReminderTimers) })
+                              });
+                              if (res.ok) showMessage('Cart timers saved!');
+                              else showMessage('Failed to save', 'error');
+                            } catch (err) {
+                              showMessage('Connection error', 'error');
+                            } finally {
+                              toast.dismiss(loadingToast);
+                            }
+                          }}
+                          className="w-full sm:w-auto bg-[#1a1a1a] hover:bg-[#d35400] text-white px-4 py-2 rounded-lg text-sm font-bold transition-all self-start mt-2"
+                        >
+                          Save Reminder Times
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -3923,6 +4221,179 @@ export function AdminDashboard({ user, currency, onUpdateUser, onCurrencyChange,
                     </div>
                   </div>
                 ))}
+              </div>
+            </motion.div>
+          )}
+          {activeTab === 'monitoring' && (user?.role === 'super_admin' || user?.role === 'manager') && (
+            <motion.div
+              key="monitoring"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="space-y-6"
+            >
+              <div className="bg-white p-6 rounded-2xl border border-black/5 shadow-sm">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 border-b border-black/5 pb-4">
+                  <div>
+                    <h2 className="text-xl font-serif font-bold text-[#1a1a1a] flex items-center gap-2">
+                      <Server size={20} className="text-[#d35400]" />
+                      System Monitoring & Alert Agent
+                    </h2>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Live database health, request errors, failed-login spikes, and low-stock alerting.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={async () => {
+                        setLoadingMonitoring(true);
+                        try {
+                          const [mRes, aRes] = await Promise.all([
+                            fetchWithAuth(getApiUrl('/api/admin/monitoring')),
+                            fetchWithAuth(getApiUrl('/api/admin/analytics'))
+                          ]);
+                          if (mRes.ok) setMonitoringData(await mRes.json());
+                          if (aRes.ok) setAnalyticsData(await aRes.json());
+                          showMessage('Telemetry refreshed');
+                        } catch {
+                          showMessage('Failed to refresh telemetry', 'error');
+                        } finally {
+                          setLoadingMonitoring(false);
+                        }
+                      }}
+                      className="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold transition-colors"
+                    >
+                      <RefreshCw size={14} className={loadingMonitoring ? 'animate-spin' : ''} />
+                      Refresh
+                    </button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          const res = await fetchWithAuth(getApiUrl('/api/admin/monitoring/test-alert'), { method: 'POST' });
+                          if (res.ok) {
+                            const data = await res.json();
+                            setMonitoringData((prev: any) => prev ? { ...prev, alerts: [data.alert, ...(prev.alerts || [])] } : prev);
+                            showMessage('Test alert dispatched');
+                          }
+                        } catch {
+                          showMessage('Failed to dispatch test alert', 'error');
+                        }
+                      }}
+                      className="flex items-center gap-2 px-4 py-2 bg-[#d35400] hover:bg-[#e67e22] text-white rounded-xl text-xs font-bold transition-colors"
+                    >
+                      <AlertTriangle size={14} />
+                      Trigger Test Alert
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                  <div className="p-4 rounded-xl bg-gray-50 border border-black/5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-600">Database Status</p>
+                    <p className={`text-xl font-bold mt-1 ${monitoringData?.metrics?.dbStatus === 'ok' ? 'text-emerald-700' : 'text-red-600'}`}>
+                      {(monitoringData?.metrics?.dbStatus || 'unknown').toUpperCase()}
+                    </p>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Latency: {monitoringData?.metrics?.lastDbLatencyMs ?? '—'} ms
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-gray-50 border border-black/5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-600">Server Uptime & Heap</p>
+                    <p className="text-xl font-bold mt-1 text-[#1a1a1a]">
+                      {Math.floor((monitoringData?.uptimeSeconds || 0) / 60)}m {(monitoringData?.uptimeSeconds || 0) % 60}s
+                    </p>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Heap: {monitoringData?.memory?.heapUsedMb ?? 0} / {monitoringData?.memory?.heapTotalMb ?? 0} MB
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-gray-50 border border-black/5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-600">Errors & Auth Spikes</p>
+                    <p className="text-xl font-bold mt-1 text-[#1a1a1a]">
+                      {monitoringData?.metrics?.error5xxCount ?? 0} <span className="text-xs font-normal text-gray-600">5xx</span>
+                    </p>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Failed logins: {monitoringData?.metrics?.authFailureCount ?? 0}
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-gray-50 border border-black/5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-600">Webhook Alerting</p>
+                    <p className="text-xl font-bold mt-1 text-[#1a1a1a]">
+                      {monitoringData?.webhookConfigured ? 'Active' : 'Dashboard Only'}
+                    </p>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Low stock items: {monitoringData?.lowStockProducts?.length ?? 0}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div>
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-gray-700 mb-3">Recent Alerts</h3>
+                    <div className="space-y-3 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
+                      {(!monitoringData?.alerts || monitoringData.alerts.length === 0) ? (
+                        <div className="p-6 text-center bg-gray-50 rounded-xl border border-black/5 text-sm text-gray-600">
+                          All clear — no active system alerts.
+                        </div>
+                      ) : monitoringData.alerts.map((alert: any) => (
+                        <div key={alert.id} className={`p-4 rounded-xl border ${alert.resolved ? 'bg-gray-50 border-gray-200 opacity-70' : alert.level === 'critical' ? 'bg-red-50 border-red-200' : alert.level === 'warning' ? 'bg-amber-50 border-amber-200' : 'bg-blue-50 border-blue-200'}`}>
+                          <div className="flex justify-between items-start gap-2">
+                            <div>
+                              <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded bg-white/80 text-gray-800 mr-2">
+                                {alert.level} · {alert.category}
+                              </span>
+                              <p className="text-sm font-bold text-[#1a1a1a] mt-1">{alert.message}</p>
+                              <p className="text-[11px] text-gray-600 mt-1">{new Date(alert.timestamp).toLocaleString()}</p>
+                            </div>
+                            {!alert.resolved && (
+                              <button
+                                onClick={async () => {
+                                  const res = await fetchWithAuth(getApiUrl(`/api/admin/monitoring/alerts/${alert.id}/resolve`), { method: 'POST' });
+                                  if (res.ok) {
+                                    setMonitoringData((prev: any) => ({
+                                      ...prev,
+                                      alerts: prev.alerts.map((a: any) => a.id === alert.id ? { ...a, resolved: true } : a)
+                                    }));
+                                  }
+                                }}
+                                className="flex items-center gap-1 px-2.5 py-1 bg-white border border-gray-200 rounded-lg text-xs font-bold text-emerald-700 hover:bg-emerald-50"
+                              >
+                                <CheckCircle2 size={12} /> Resolve
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-6">
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-gray-700 mb-3 flex items-center gap-2">
+                        <BarChart3 size={16} className="text-[#d35400]" />
+                        7-Day Storefront Analytics
+                      </h3>
+                      <div className="bg-gray-50 p-4 rounded-xl border border-black/5 space-y-2">
+                        {analyticsData.byEvent.length === 0 ? (
+                          <p className="text-xs text-gray-600">No consented visitor events recorded yet.</p>
+                        ) : analyticsData.byEvent.map((ev: any) => (
+                          <div key={ev.event_name} className="flex justify-between text-xs py-1 border-b border-black/5 last:border-0">
+                            <span className="font-semibold text-gray-700">{ev.event_name}</span>
+                            <span className="font-bold text-[#1a1a1a]">{ev.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-gray-700 mb-3">2 AM Incident Quick Guide (RUNBOOK.md)</h3>
+                      <ul className="bg-gray-50 p-4 rounded-xl border border-black/5 text-xs text-gray-700 space-y-2 list-disc list-inside">
+                        <li><strong>DB Errors:</strong> Check Neon quota/status and <code>/api/db-health</code>; rotate stalled worker.</li>
+                        <li><strong>Auth Spike:</strong> Review failed logins above; rotate <code>JWT_SECRET</code> if credential leaked.</li>
+                        <li><strong>Payment Failure:</strong> Verify Paystack keys match Live/Test and inspect <code>AWAITING_CONFIRMATION</code> orders.</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
               </div>
             </motion.div>
           )}

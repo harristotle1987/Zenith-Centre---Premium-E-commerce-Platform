@@ -55,7 +55,7 @@ export function Profile({ user: initialUser, onLogout, onBackToStore, onUpdateUs
   useEffect(() => {
     fetchOrders();
 
-    const socket = io();
+    const socket = io(getApiUrl(''), { auth: { token: localStorage.getItem('token') } });
     
     socket.on('orderStatusUpdate', () => {
       fetchOrders();

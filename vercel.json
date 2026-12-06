@@ -12,7 +12,7 @@
       "destination": "/api/server.ts"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!robots\\.txt|sitemap\\.xml|favicon\\.svg|og-image\\.svg).*)",
       "destination": "/index.html"
     }
   ]

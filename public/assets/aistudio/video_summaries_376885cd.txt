@@ -1,0 +1,150 @@
+VIDEO SUMMARIES
+===============
+
+Three short vertical videos, all in the same style: a presenter talking to
+camera, with on-screen captions and simple visuals. All three share one
+formula: name a risk, give three or four concrete fixes, and tell the viewer
+to hand each fix to their AI as an instruction.
+
+Note on method: I couldn't process the audio, so these summaries are built
+from the captions burned into the video frames. A few words were hard to read
+and are my best reconstruction. The "20 things" file was uploaded five times;
+all five copies are identical, so it appears once below.
+
+
+----------------------------------------------------------------------
+1. 20 THINGS TO HAVE CLAUDE DO BEFORE YOUR SITE GOES LIVE   (~40 sec)
+----------------------------------------------------------------------
+
+THE POINT
+Your site isn't ready to launch until Claude has worked through a
+pre-launch checklist. The video walks through the items quickly, using a
+demo site for a cleaning company ("Spotless Homes") as the example, and ends
+by telling you to save the list and the prompt that runs it.
+
+THE CHECKLIST (in the order shown)
+
+Legal and security
+  - Privacy policy page
+  - Terms page
+  - API keys kept off the front end (keys in the browser are visible to
+    anyone; keep them on the server)
+  - Force HTTPS
+  - Cookie banner, if you need one
+
+Findability and sharing
+  - Title and description for every page (what shows up in search results)
+  - Social preview image (the card people see when the link is shared)
+  - Favicon
+  - Sitemap
+  - robots.txt (points search engines at the sitemap)
+
+Quality and performance
+  - Alt text on every image
+  - Compress your images (same picture, a fraction of the weight)
+  - Check page speed
+  - Fix color contrast (low-contrast buttons and text are hard to read)
+  - Test it on your phone
+  - Custom 404 page
+  - Fix every broken link
+
+Forms and results
+  - Validate your forms (for example, reject "name@gmial")
+  - Add spam protection
+  - Set up analytics
+  - One clear call to action on every page
+
+THE ENDING
+The presenter recommends running all of it on your site so it's finished by
+day one, and saving both the list and the single prompt that runs it. Then a
+"follow for real AI builds" sign-off.
+
+Note: the title says 20 items, but about 21 distinct items appear on screen.
+The presenter may group some of them (for example sitemap with robots.txt).
+
+
+----------------------------------------------------------------------
+2. YOU ADDED "SIGN IN WITH GOOGLE" - YOUR AI LEFT THE REDIRECT WIDE OPEN
+   (~2 min 10 sec)
+----------------------------------------------------------------------
+
+THE PROBLEM
+Your AI added "Sign in with Google" to your product, but it left the
+redirect wide open. The normal flow is: the user clicks login with Google,
+gets a token, and is redirected back to your app. The weak spot is that the
+redirect URL isn't locked to your domain. An attacker can craft a login link
+that looks exactly like yours. A user who clicks it logs in successfully,
+but the token is redirected to the attacker's server instead of yours.
+Authentication worked perfectly; it just worked for the wrong person.
+
+THE THREE FIXES
+
+Step 1: Lock your redirect URL to exact registered URLs
+  - No wildcards, no pattern matching, no open redirects.
+  - Every OAuth provider gives you a whitelist. If your redirect can point
+    anywhere, your login can be hijacked from anywhere.
+  - Tell your AI: audit every OAuth integration and restrict redirect URLs
+    to exact, hard-coded callback URLs registered with each provider.
+
+Step 2: Enforce a "state" parameter on every OAuth request
+  - The state parameter ties the login request to the user's session.
+  - It lets the callback verify that your app started the flow and an
+    attacker didn't. Without it, anyone can forge an OAuth callback.
+  - Tell your AI: generate a unique, cryptographically random state value
+    on every login request, and reject any callback where the state doesn't
+    match.
+
+Step 3: Scope your token request to the minimum permissions
+  - Ask only for what your app actually needs. If you request full profile
+    access but only need an email address, every stolen token gives the
+    attacker more than it should.
+  - Tell your AI: audit every OAuth scope and reduce each one to the minimum
+    the feature needs.
+
+THE TAKEAWAY
+Users just want a login button, so make sure it only works for them.
+
+
+----------------------------------------------------------------------
+3. YOU BUILT YOUR OWN SYSTEM WITH AI - NOW YOU WANT TO SELL IT
+   (~1 min 25 sec)
+----------------------------------------------------------------------
+
+THE PROBLEM
+You built a SaaS system with AI and it works well inside your own business.
+Now you want to sell it. But your first customer inherits every shortcut the
+AI took while you were building it. Building for yourself and selling to
+strangers are two different jobs: your tool only had to work for you, while
+theirs has to work for people you'll never meet.
+
+THE THREE STEPS TO MAKE IT SELLABLE
+
+Step 1: Separate customers' data
+  - One customer must never see another customer's records, not even once.
+  - Tell your AI: write a test proving that every query only returns the
+    data of the customers who asked for it.
+
+Step 2: Decide who answers support when it breaks
+  - A customer locked out at 2 in the morning is now your problem.
+  - Tell your AI: set up an agent for monitoring alerts, plus a written
+    runbook, so someone other than you can fix the common failures when
+    they happen.
+
+Step 3: Get it checked before a customer does
+  - You can't grade your own work.
+  - Tell your AI: prepare the system for an independent security and
+    production audit before the first paying customer signs a contract.
+
+THE TAKEAWAY
+Your tools worked great for you. Now you need to make them work for
+strangers.
+
+
+----------------------------------------------------------------------
+COMMON THREAD
+----------------------------------------------------------------------
+AI builds what you ask for, and it tends to skip the unglamorous protective
+work: legal pages, locked-down redirects, data isolation, support readiness.
+Each video says the same thing: before you ship to real users, give the AI
+an explicit checklist and have it audit its own output, with an independent
+review where the stakes are high.
